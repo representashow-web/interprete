@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Intérprete — tradução por voz</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Manrope:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg: #171b24;
+    --panel: #1f2430;
+    --panel-2: #232a38;
+    --line: #333c4d;
+    --amber: #e8a33d;
+    --amber-dim: #8a6425;
+    --teal: #4fa79a;
+    --teal-dim: #2c5d55;
+    --text: #eef0f2;
+    --text-dim: #8b93a3;
+    --danger: #d9634a;
+    --radius: 18px;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color: transparent;}
+  html,body{
+    margin:0; padding:0; height:100%;
+    background: radial-gradient(ellipse at 50% -10%, #232a38 0%, var(--bg) 55%);
+    color: var(--text);
+    font-family: 'Manrope', system-ui, sans-serif;
+    overscroll-behavior: none;
+  }
+  .app{
+    max-width: 480px;
+    margin: 0 auto;
+    min-height: 100vh;
+    padding: 22px 18px 34px;
+    display:flex;
+    flex-direction:column;
+    gap:16px;
+  }
+
+  /* header */
+  header{ text-align:center; padding-top:6px; }
+  .eyebrow{
+    font-family:'JetBrains Mono', monospace;
+    font-size:11px; letter-spacing:.18em; color: var(--amber);
+    text-transform: uppercase;
+  }
+  h1{
+    margin:4px 0 0; font-size: 26px; font-weight:800; letter-spacing:-.01em;
+  }
+
+  /* direction switch (skeuomorphic toggle) */
+  .switchboard{
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 14px;
+    display:flex;
+    align-items:center;
+    gap:12px;
+  }
+  .switch{
+    position:relative;
+    flex:1;
+    height:56px;
+    background: var(--panel-2);
+    border-radius: 12px;
+    border: 1px solid var(--line);
+    display:flex;
+    cursor:pointer;
+    user-select:none;
+    overflow:hidden;
+  }
+  .switch-half{
+    flex:1;
+    display:flex; align-items:center; justify-content:center;
+    font-family:'JetBrains Mono', monospace;
+    font-size: 13px; font-weight:500;
+    color: var(--text-dim);
+    z-index:2;
+    transition: color .25s ease;
+    padding: 0 6px;
+    text-align:center;
+  }
+  .switch-thumb{
+    position:absolute; top:3px; left:3px; bottom:3px;
+    width: calc(50% - 6px);
+    background: linear-gradient(180deg, var(--amber), #c47f24);
+    border-radius: 9px;
+    transition: transform .28s cubic-bezier(.6,.1,.3,1);
+    box-shadow: 0 2px 8px rgba(232,163,61,.35);
+    z-index:1;
+  }
+  .switch.right .switch-thumb{ transform: translateX(100%); background: linear-gradient(180deg, var(--teal), #2c6a60); box-shadow: 0 2px 8px rgba(79,167,154,.35);}
+  .switch.right .switch-half.left{ color: var(--text-dim); }
+  .switch:not(.right) .switch-half.left{ color: #16130a; font-weight:700; }
+  .switch.right .switch-half.right{ color: #0c1815; font-weight:700; }
+  .switch:not(.right) .switch-half.right{ color: var(--text-dim); }
+
+  select.lang{
+    font-family:'JetBrains Mono', monospace;
+    background: var(--panel-2);
+    color: var(--text);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 8px 6px;
+    font-size: 12px;
+    max-width: 92px;
+  }
+
+  /* console readouts */
+  .readout{
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 16px 18px;
+    flex:1;
+    display:flex;
+    flex-direction:column;
+    gap:8px;
+    min-height: 108px;
+  }
+  .readout .label{
+    font-family:'JetBrains Mono', monospace;
+    font-size: 10px; letter-spacing:.14em; text-transform:uppercase;
+    display:flex; align-items:center; justify-content:space-between;
+  }
+  .readout.original .label{ color: var(--amber); }
+  .readout.translated .label{ color: var(--teal); }
+  .readout .txt{
+    font-size: 17px; line-height:1.45; word-wrap:break-word;
+    color: var(--text);
+    min-height: 24px;
+  }
+  .readout .txt.placeholder{ color: var(--text-dim); font-style: italic; }
+  .speak-btn{
+    background:none; border:none; color: var(--text-dim);
+    cursor:pointer; padding:2px 4px; font-size:14px;
+  }
+  .speak-btn:active{ color: var(--teal); }
+
+  .stack{ display:flex; flex-direction:column; gap:12px; }
+
+  /* mic console */
+  .console{
+    display:flex; flex-direction:column; align-items:center; gap:14px;
+    padding: 8px 0 4px;
+  }
+  .meter{
+    display:flex; align-items:flex-end; gap:3px; height:30px;
+  }
+  .meter span{
+    width:4px; border-radius:2px;
+    background: var(--line);
+    height:6px;
+    transition: height .08s ease, background .15s ease;
+  }
+  .mic-btn{
+    width: 92px; height:92px; border-radius:50%;
+    border: 2px solid var(--amber-dim);
+    background: radial-gradient(circle at 35% 30%, #2a3141, #1c212b);
+    display:flex; align-items:center; justify-content:center;
+    cursor:pointer;
+    position:relative;
+    transition: border-color .2s ease, transform .15s ease;
+  }
+  .mic-btn:active{ transform: scale(.96); }
+  .mic-btn.listening{
+    border-color: var(--danger);
+    animation: pulse 1.4s ease-out infinite;
+  }
+  @keyframes pulse{
+    0%{ box-shadow: 0 0 0 0 rgba(217,99,74,.45); }
+    70%{ box-shadow: 0 0 0 18px rgba(217,99,74,0); }
+    100%{ box-shadow: 0 0 0 0 rgba(217,99,74,0); }
+  }
+  .mic-icon{ width:28px; height:28px; fill: var(--amber); }
+  .mic-btn.listening .mic-icon{ fill: var(--danger); }
+  .hint{
+    font-family:'JetBrains Mono', monospace;
+    font-size: 11px; color: var(--text-dim); letter-spacing:.04em;
+  }
+
+  .status-bar{
+    font-family:'JetBrains Mono', monospace;
+    font-size: 10.5px; color: var(--text-dim);
+    text-align:center; letter-spacing:.05em;
+    padding-top: 2px;
+  }
+  .status-bar.err{ color: var(--danger); }
+
+  footer{
+    text-align:center; font-size:11px; color: var(--text-dim);
+    padding-top: 8px; line-height:1.5;
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <header>
+    <div class="eyebrow">Cabine de tradução</div>
+    <h1>Intérprete</h1>
+  </header>
+
+  <div class="switchboard">
+    <div class="switch" id="dirSwitch">
+      <div class="switch-thumb"></div>
+      <div class="switch-half left">IDIOMA → PT</div>
+      <div class="switch-half right">PT → EN</div>
+    </div>
+    <select class="lang" id="srcLang">
+      <option value="en-US">Inglês</option>
+      <option value="es-ES">Espanhol</option>
+      <option value="fr-FR">Francês</option>
+      <option value="de-DE">Alemão</option>
+      <option value="it-IT">Italiano</option>
+      <option value="ja-JP">Japonês</option>
+      <option value="zh-CN">Mandarim</option>
+      <option value="ru-RU">Russo</option>
+    </select>
+  </div>
+
+  <div class="stack">
+    <div class="readout original">
+      <div class="label"><span id="origLabel">Ouvindo em inglês</span></div>
+      <div class="txt placeholder" id="origText">Toque no microfone e comece a falar…</div>
+    </div>
+    <div class="readout translated">
+      <div class="label">
+        <span id="transLabel">Tradução — Português</span>
+        <button class="speak-btn" id="speakBtn" title="Ouvir tradução">🔊</button>
+      </div>
+      <div class="txt placeholder" id="transText">A tradução aparece aqui</div>
+    </div>
+  </div>
+
+  <div class="console">
+    <div class="meter" id="meter"></div>
+    <div class="mic-btn" id="micBtn">
+      <svg class="mic-icon" viewBox="0 0 24 24"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>
+    </div>
+    <div class="hint" id="hintTxt">TOQUE PARA FALAR</div>
+  </div>
+
+  <div class="status-bar" id="statusBar">pronto</div>
+
+  <footer>Reconhecimento de voz do navegador · tradução via API pública<br>Funciona melhor no Chrome (Android). Requer internet para traduzir.</footer>
+</div>
+
+<script>
+const dirSwitch = document.getElementById('dirSwitch');
+const srcLangSel = document.getElementById('srcLang');
+const micBtn = document.getElementById('micBtn');
+const origText = document.getElementById('origText');
+const transText = document.getElementById('transText');
+const origLabel = document.getElementById('origLabel');
+const transLabel = document.getElementById('transLabel');
+const statusBar = document.getElementById('statusBar');
+const speakBtn = document.getElementById('speakBtn');
+const meter = document.getElementById('meter');
+const hintTxt = document.getElementById('hintTxt');
+
+// build VU meter bars
+const BAR_COUNT = 24;
+for(let i=0;i<BAR_COUNT;i++){
+  const b = document.createElement('span');
+  meter.appendChild(b);
+}
+const bars = meter.querySelectorAll('span');
+
+let mode = 'toPt'; // 'toPt' = idioma estrangeiro -> PT | 'toEn' = PT -> EN
+let listening = false;
+let recognition = null;
+let audioCtx, analyser, micStream, rafId;
+const langNames = {
+  'en-US':'inglês','es-ES':'espanhol','fr-FR':'francês','de-DE':'alemão',
+  'it-IT':'italiano','ja-JP':'japonês','zh-CN':'mandarim','ru-RU':'russo'
+};
+
+function updateLabels(){
+  if(mode === 'toPt'){
+    const name = langNames[srcLangSel.value];
+    origLabel.textContent = 'Ouvindo em ' + name;
+    transLabel.textContent = 'Tradução — Português';
+    srcLangSel.style.display = 'block';
+  } else {
+    origLabel.textContent = 'Ouvindo em português';
+    transLabel.textContent = 'Tradução — Inglês';
+    srcLangSel.style.display = 'none';
+  }
+}
+
+dirSwitch.addEventListener('click', () => {
+  if(listening) stopListening();
+  mode = mode === 'toPt' ? 'toEn' : 'toPt';
+  dirSwitch.classList.toggle('right', mode === 'toEn');
+  updateLabels();
+  resetReadouts();
+});
+
+srcLangSel.addEventListener('change', updateLabels);
+updateLabels();
+
+function resetReadouts(){
+  origText.textContent = mode === 'toPt' ? 'Toque no microfone e comece a falar…' : 'Toque no microfone e fale em português…';
+  origText.classList.add('placeholder');
+  transText.textContent = 'A tradução aparece aqui';
+  transText.classList.add('placeholder');
+}
+
+function setStatus(msg, isErr){
+  statusBar.textContent = msg;
+  statusBar.classList.toggle('err', !!isErr);
+}
+
+// ---- Speech recognition setup ----
+const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+function buildRecognition(){
+  if(!SpeechRecognition){
+    setStatus('reconhecimento de voz não suportado neste navegador', true);
+    return null;
+  }
+  const rec = new SpeechRecognition();
+  rec.lang = mode === 'toPt' ? srcLangSel.value : 'pt-BR';
+  rec.continuous = false;
+  rec.interimResults = true;
+
+  rec.onstart = () => setStatus('ouvindo…');
+  rec.onerror = (e) => {
+    setStatus('erro: ' + e.error, true);
+    stopListening();
+  };
+  rec.onresult = (e) => {
+    let finalTxt = '', interim = '';
+    for(let i = e.resultIndex; i < e.results.length; i++){
+      const t = e.results[i][0].transcript;
+      if(e.results[i].isFinal) finalTxt += t; else interim += t;
+    }
+    if(finalTxt || interim){
+      origText.classList.remove('placeholder');
+      origText.textContent = finalTxt || interim;
+    }
+    if(finalTxt.trim()){
+      translateText(finalTxt.trim());
+    }
+  };
+  rec.onend = () => {
+    listening = false;
+    micBtn.classList.remove('listening');
+    hintTxt.textContent = 'TOQUE PARA FALAR';
+    stopMeter();
+  };
+  return rec;
+}
+
+async function translateText(text){
+  setStatus('traduzindo…');
+  const pair = mode === 'toPt'
+    ? srcLangSel.value.split('-')[0] + '|pt'
+    : 'pt|en';
+  try{
+    const res = await fetch(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=${pair}`);
+    const data = await res.json();
+    const translated = data && data.responseData ? data.responseData.translatedText : null;
+    if(translated){
+      transText.classList.remove('placeholder');
+      transText.textContent = translated;
+      setStatus('pronto');
+    } else {
+      setStatus('não foi possível traduzir', true);
+    }
+  } catch(err){
+    setStatus('sem conexão para traduzir', true);
+  }
+}
+
+speakBtn.addEventListener('click', () => {
+  const text = transText.textContent;
+  if(!text || transText.classList.contains('placeholder')) return;
+  const utter = new SpeechSynthesisUtterance(text);
+  utter.lang = mode === 'toPt' ? 'pt-BR' : 'en-US';
+  speechSynthesis.cancel();
+  speechSynthesis.speak(utter);
+});
+
+// ---- VU meter driven by mic input ----
+async function startMeter(){
+  try{
+    micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const source = audioCtx.createMediaStreamSource(micStream);
+    analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 64;
+    source.connect(analyser);
+    const data = new Uint8Array(analyser.frequencyBinCount);
+    function draw(){
+      analyser.getByteFrequencyData(data);
+      bars.forEach((bar, i) => {
+        const v = data[i % data.length] || 0;
+        const h = Math.max(6, (v/255) * 30);
+        bar.style.height = h + 'px';
+        bar.style.background = h > 22 ? 'var(--danger)' : (h > 12 ? 'var(--amber)' : 'var(--line)');
+      });
+      rafId = requestAnimationFrame(draw);
+    }
+    draw();
+  }catch(e){ /* mic viz optional; ignore failures */ }
+}
+function stopMeter(){
+  if(rafId) cancelAnimationFrame(rafId);
+  bars.forEach(b => { b.style.height = '6px'; b.style.background = 'var(--line)'; });
+  if(micStream) micStream.getTracks().forEach(t => t.stop());
+  if(audioCtx) audioCtx.close();
+}
+
+function startListening(){
+  recognition = buildRecognition();
+  if(!recognition) return;
+  origText.classList.remove('placeholder');
+  origText.textContent = '';
+  transText.classList.add('placeholder');
+  transText.textContent = 'A tradução aparece aqui';
+  listening = true;
+  micBtn.classList.add('listening');
+  hintTxt.textContent = 'TOQUE PARA PARAR';
+  startMeter();
+  try{ recognition.start(); } catch(e){ setStatus('erro ao iniciar microfone', true); }
+}
+function stopListening(){
+  if(recognition) recognition.stop();
+  listening = false;
+  micBtn.classList.remove('listening');
+  hintTxt.textContent = 'TOQUE PARA FALAR';
+  stopMeter();
+}
+
+micBtn.addEventListener('click', () => {
+  if(listening) stopListening(); else startListening();
+});
+
+if(!SpeechRecognition){
+  setStatus('use o Chrome no Android para reconhecimento de voz', true);
+}
+</script>
+</body>
+</html>
